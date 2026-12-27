@@ -1,0 +1,1038 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000">
+<link rel="manifest" href="manifest.json">
+<title>ctOS Profiler</title>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box}body{background:#000;color:#fff;font-family:monospace;margin:0;padding:12px}
+.glitching{animation:g .45s steps(2)}@keyframes g{20%{transform:translate(-6px,3px);filter:invert(1)}60%{transform:translate(5px,-4px);filter:hue-rotate(90deg)}}
+#boot{position:fixed;inset:0;background:#000;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.logo{font-size:26px;letter-spacing:4px;text-align:center}.logo b{background:#fff;color:#000;padding:0 6px}
+.sub{text-align:center;opacity:.55;font-size:10px;letter-spacing:2px;margin:4px 0 10px}.small{opacity:.55;font-size:11px}
+button{background:#fff;color:#000;border:0;padding:8px 6px;font-family:monospace;font-size:11px;letter-spacing:2px;width:100%;margin-top:4px}
+button.ghost{background:#000;color:#fff;border:1px solid #444}
+#nav{display:flex;gap:4px}#nav button{flex:1;background:#000;color:#fff;border:1px solid #333;margin:0}
+#nav button.on{background:#fff;color:#000}
+.page{display:none}.page.active{display:block}
+#wrap{position:relative;border:1px solid #444;background:#111;aspect-ratio:3/4;overflow:hidden;margin-top:8px}
+video,#overlay,#blurC{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#overlay{z-index:4}#blurC{z-index:5;pointer-events:none}
+#sweep{position:absolute;left:0;right:0;height:2px;z-index:5;background:#fff;box-shadow:0 0 12px #fff;animation:s 3.2s ease-in-out infinite;display:none}
+@keyframes s{0%{top:2%}50%{top:96%}100%{top:2%}}
+.hud{position:absolute;z-index:5;font-size:9px;opacity:.8;white-space:pre;pointer-events:none}
+#hudTL{left:8px;top:8px}#hudBR{right:8px;bottom:8px}
+#status,#speedHud,#extraHud{position:absolute;left:8px;z-index:6;background:rgba(0,0,0,.75);padding:3px 7px;font-size:11px}
+#status{bottom:8px}#speedHud{top:48px}#extraHud{top:72px}
+#lockPct{position:absolute;right:8px;top:8px;background:#fff;color:#000;padding:3px 7px;font-weight:bold;z-index:6}
+#side{position:absolute;right:8px;top:48px;width:42%;z-index:8;background:rgba(0,0,0,.85);border:1px solid #fff;padding:8px;font-size:11px;line-height:1.6;display:none}
+#mini,#plate{position:absolute;left:8px;bottom:38px;z-index:9;width:60%;background:rgba(0,0,0,.9);border:1px solid #fff;padding:6px;font-size:11px;display:none}
+#mini img,#plate img{width:100%}
+#plate img.plateZoom{aspect-ratio:1;object-fit:cover;filter:grayscale(1) contrast(1.25);border:1px solid #fff}
+#picker{position:absolute;inset:0;z-index:10;background:rgba(0,0,0,.94);padding:12px;display:none;overflow:auto}
+#picker .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+#picker .person{border:1px solid #444;padding:6px;text-align:center;font-size:11px}
+#picker img{width:100%;height:64px;object-fit:cover}
+.half{display:flex;gap:4px;margin-top:4px;align-items:center}.half button{margin:0}
+input,select{width:100%;background:#0a0a0a;color:#fff;border:1px solid #333;padding:9px;font-family:monospace;margin-top:4px}
+.sec{border:1px solid #333;margin-top:6px;padding:8px 10px;background:rgba(5,5,5,.9)}
+.sec h3{margin:0 0 8px;font-size:11px;letter-spacing:3px;opacity:.7;font-weight:normal}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:4px 0;border-bottom:1px solid #1a1a1a}
+.kv span:first-child{opacity:.55}.kv span:last-child{text-align:right;word-break:break-word}
+.meter{height:6px;background:#222;margin-top:8px}.fill{height:100%;background:#fff}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row img{width:64px;height:64px;object-fit:cover}
+a{color:#fff}.chip{display:inline-block;border:1px solid #444;padding:4px 8px;margin:2px;font-size:12px}
+#savedList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.dossier{border:1px solid #333;padding:8px;font-size:11px}.dossier img{width:100%;height:90px;object-fit:cover}
+.nodeGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.node{aspect-ratio:1;border:1px solid #444;display:flex;align-items:center;justify-content:center;font-size:18px}
+.node.lit{background:#fff;color:#000}.node.bad{background:#c00}
+#radar,#peopleRadar{position:relative;height:200px;border:1px solid #333;border-radius:50%;margin-top:10px;overflow:hidden}
+.rdot{position:absolute;width:8px;height:8px;border-radius:50%;background:#0ff;transform:translate(-50%,-50%)}
+.pdot{position:absolute;width:10px;height:10px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 0 8px #fff}
+.cdot{position:absolute;width:10px;height:10px;background:#0ff;transform:translate(-50%,-50%)}
+#card{display:none;margin-top:10px}#card img.snap{width:100%}
+#tripoliMap{height:320px;border:1px solid #444;margin-top:8px;filter:grayscale(1) invert(.92) contrast(1.1)}
+.pulseNode{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+#mapTicker{border:1px solid #333;padding:6px;margin-top:6px;font-size:11px;min-height:30px}
+.logItem{display:flex;gap:8px;border-bottom:1px solid #222;padding:6px 0;font-size:11px;align-items:center}
+.logItem img{width:56px;height:56px;object-fit:cover}
+#plateHist,#patrolList{max-height:260px;overflow:auto}
+</style></head><body>
+<div id="boot"><div class="logo">ct<b>OS</b></div>
+<div id="bootLog" style="width:82%;font-size:11px;line-height:1.9;text-align:left;min-height:170px"></div>
+<div style="width:82%;border:1px solid #444;height:8px"><div id="bootBar" style="height:100%;width:0;background:#fff;transition:width .3s"></div></div>
+<div class="small">tap to skip</div></div>
+<div class="logo" id="mainLogo">ct<b>OS</b> PROFILER</div>
+<div class="sub">v1.0 // PUBLIC FOOTPRINT ONLY // SIMULATION</div>
+<button id="installBtn" class="ghost" style="display:none" onclick="installApp()">INSTALL ctOS APP</button>
+<div id="nav">
+<button id="tab1" class="on" onclick="showPage(1)">SCAN</button>
+<button id="tab2" onclick="showPage(2)">PROFILE</button>
+<button id="tab3" onclick="showPage(3)">SAVED</button>
+<button id="tab4" onclick="showPage(4)">NET</button></div>
+<div id="page1" class="page active"><div id="wrap">
+<video id="vid" autoplay playsinline muted></video>
+<canvas id="overlay"></canvas><canvas id="blurC"></canvas><div id="sweep"></div>
+<div class="hud" id="hudTL"></div><div class="hud" id="hudBR"></div>
+<div id="speedHud">DIST -- // SPEED --</div><div id="extraHud"></div>
+<div id="side"></div><div id="mini"></div><div id="plate"></div><div id="picker"></div>
+<div id="lockPct">0%</div><div id="status">CAMERA OFF</div></div>
+<div class="half"><button id="scanBtn" onclick="toggleScan()">ENGAGE PROFILER</button>
+<button class="ghost" onclick="flipCam()">SWITCH OPTIC</button></div>
+<div class="half"><button class="ghost" id="freezeBtn" onclick="toggleFreeze()">HOLD FRAME</button>
+<button class="ghost" onclick="openPicker()">IDENTIFY</button>
+<button class="ghost" id="blurBtn" onclick="toggleBlur()">BLUR: OFF</button></div>
+<div class="half"><button class="ghost" id="qrBtn" onclick="scanQR()">SCAN QR / BARCODE</button>
+<button class="ghost" id="autoCarBtn" onclick="toggleAutoCar()">AUTO VEHICLE: ON</button></div>
+<div class="half"><button class="ghost" onclick="manualCar()">SCAN VEHICLE NOW</button>
+<button class="ghost" id="objBtn" onclick="toggleObjIntel()">OBJECT INTEL: OFF</button></div>
+<div class="half"><button class="ghost" id="patrolBtn" onclick="togglePatrol()">PATROL LOG: OFF</button>
+<button class="ghost" id="faceCardBtn" onclick="toggleFaceCard()">FACE CARD: ON</button></div>
+<div class="half"><button class="ghost" onclick="saveStranger(true)">CAPTURE FACE NOW</button>
+<button class="ghost" id="beepBtn" onclick="toggleBeep()">SOUND: ON</button></div>
+<div class="half"><button class="ghost" onclick="reboot()">REBOOT ctOS</button></div>
+<p class="small">OBJECT INTEL OFF = humans only. ON = objects + cars too.</p>
+<div class="sec"><h3>CROWD COUNTER</h3><div id="crowdInfo">-</div>
+<div class="meter"><div class="fill" id="crowdFill" style="width:0"></div></div></div>
+<div class="sec"><h3>PLATE HISTORY</h3><div id="plateHist"></div>
+<button class="ghost" onclick="clearPlates()">CLEAR PLATES</button></div>
+<div class="sec"><h3>NIGHT PATROL LOG</h3><div id="patrolList"></div>
+<button class="ghost" onclick="clearPatrol()">CLEAR PATROL</button></div></div>
+<div id="page2" class="page">
+<div class="sec"><h3>ctOS TERMINAL // v1.0</h3>
+<input id="u" placeholder="> handle_"><input id="realName" placeholder="> real_name_">
+<input id="occ" placeholder="> occupation_"><input id="email" placeholder="> email_">
+<input id="notes" placeholder="> notes_">
+<select id="tag"><option value="">> tag_</option><option>FRIEND</option><option>WORK</option>
+<option>SUSPECT</option><option>FAMILY</option></select>
+<select id="threatLevel"><option value="">> threat_</option><option>LOW</option>
+<option>MEDIUM</option><option>HIGH</option></select>
+<button onclick="run()">EXECUTE QUERY</button>
+<button class="ghost" onclick="saveDossier()">WRITE TO DOSSIERS</button>
+<button class="ghost" onclick="deepInfo()">DEEP INFO</button></div>
+<div id="card"></div></div>
+<div id="page3" class="page">
+<input id="savedSearch" placeholder="search saved..." oninput="renderSaved()">
+<div class="sec"><h3>SAVED // HUMANS</h3><div id="savedList"></div></div>
+<div class="sec"><h3>SAVED // CARS</h3><div id="savedCars"></div>
+<button class="ghost" onclick="clearPlates()">CLEAR CARS</button></div>
+<div class="sec"><h3>ACTIVITY LOG</h3><div id="logList" class="small"></div></div></div>
+<div id="page4" class="page">
+<div class="sec"><h3>CONNECTION</h3><div id="netInfo">...</div>
+<button onclick="speedTest()">SPEED TEST</button>
+<div class="kv"><span>RESULT</span><span id="speedResult">-</span></div></div>
+<div class="sec"><h3>ctOS MAP // TRIPOLI</h3>
+<div id="tripoliMap"></div><div id="mapTicker">ctOS CITY FEED: connecting...</div>
+<div id="mapInfo" class="small" style="margin-top:6px">No node selected.</div>
+<div class="half"><button class="ghost" onclick="locateMe()">LOCATE ME</button>
+<button class="ghost" onclick="mapObj.setView([34.4367,35.8497],13)">CENTER</button></div>
+<div class="half"><button class="ghost" onclick="mapObj.zoomIn()">ZOOM +</button>
+<button class="ghost" onclick="mapObj.zoomOut()">ZOOM -</button></div></div>
+<div class="sec"><h3>PEOPLE RADAR</h3><div id="peopleRadar"></div>
+<div id="peopleInfo">Engage profiler first.</div></div>
+<div class="sec"><h3>BLUETOOTH</h3>
+<button onclick="scanBT(false)">SCAN (SILENT)</button>
+<button class="ghost" onclick="scanBT(true)">SCAN (PAIRING)</button>
+<div id="radar"></div><div id="btList"></div></div>
+<div class="sec"><h3>NETWORK BREACH</h3>
+<div class="kv"><span>SCORE</span><span id="brScore">0</span></div>
+<div class="kv"><span>LEVEL</span><span id="brCombo">-</span></div>
+<div class="kv"><span>TRACE</span><span id="brTime">35</span></div>
+<div class="kv"><span>STATUS</span><span id="brStatus">Repeat the sequence. Ignore red.</span></div>
+<div class="meter"><div class="fill" id="traceFill" style="width:100%"></div></div>
+<div id="seqDots" style="text-align:center;font-size:16px;letter-spacing:6px;margin-top:6px"></div>
+<div class="kv"><span>BEST</span><span id="brBest">0</span></div>
+<div class="nodeGrid" id="grid"></div>
+<button id="breachBtn" onclick="startBreach()">INITIATE BREACH</button></div>
+<div class="sec"><h3>CODE BREAKER</h3>
+<div class="kv"><span>STATUS</span><span id="codeStatus">Crack the 4-digit code.</span></div>
+<div class="kv"><span>ATTEMPTS</span><span id="codeTries">0</span></div>
+<input id="codeGuess" inputmode="numeric" maxlength="4" placeholder="> 4 digits_">
+<button onclick="guessCode()">SUBMIT CODE</button>
+<button class="ghost" onclick="newCode()">NEW CODE</button>
+<div id="codeLog" class="small" style="margin-top:6px"></div></div></div>
+<script>
+const $=i=>document.getElementById(i),vid=$("vid"),ov=$("overlay"),st=$("status");
+let stream,facing="user",lock=0,scanning=false,snap="",frozen=false,blur=false;
+let faces=[],smooth=[],sel=0,objs=[],objModel,extra=[],prev=null,prevT=0,kmh=0,lastDist=0;
+let AC,lastBeep=0,wasLocked=false,btSeen={},alarm="person",lastAlarm=0,taps=0;
+let lightColor="",vehicleType="",typeModel=null,typeBusy=false;
+let autoCar=true,lastCarScan=0,carBusy=false,lastCarKey="",objIntel=false,patrol=false;
+let prevPeople=0,prevCars=0,mapObj=null,lastStranger=0,faceCard=true,soundOn=true,deferredInstall=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;
+$("installBtn").style.display="block"});
+function installApp(){if(deferredInstall)deferredInstall.prompt();
+else alert("Chrome menu: Install app / Add to Home screen")}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const kv=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+const sec=(t,b)=>`<div class="sec"><h3>${t}</h3>${b}</div>`;
+const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
+function audio(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();
+if(AC.state=="suspended")AC.resume();return AC}
+function blip(f=880,d=.07,v=.025,dl=0){if(!soundOn)return;try{
+let a=audio(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;
+g.gain.setValueAtTime(0,a.currentTime+dl);
+g.gain.linearRampToValueAtTime(v,a.currentTime+dl+.012);
+g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+dl+d);
+o.connect(g);g.connect(a.destination);
+o.start(a.currentTime+dl);o.stop(a.currentTime+dl+d+.02)}catch(e){}}
+document.addEventListener("pointerdown",()=>audio(),{once:true});
+function toggleBeep(){soundOn=!soundOn;
+$("beepBtn").textContent="SOUND: "+(soundOn?"ON":"OFF");if(soundOn)blip(990,.08,.025)}
+function logActivity(m){let l=JSON.parse(localStorage.getItem("ctos_log")||"[]");
+l.unshift(new Date().toLocaleString()+" // "+m);
+localStorage.setItem("ctos_log",JSON.stringify(l.slice(0,50)))}
+let bootTimer=null;
+function reboot(){let old=$("boot");if(old)old.remove();
+let b=document.createElement("div");b.id="boot";
+b.innerHTML=`<div class="logo">ct<b>OS</b></div>
+<div id="bootLog" style="width:82%;font-size:11px;line-height:1.9;text-align:left;min-height:170px"></div>
+<div style="width:82%;border:1px solid #444;height:8px"><div id="bootBar" style="height:100%;width:0;background:#fff;transition:width .3s"></div></div>
+<div class="small">tap to skip</div>`;
+document.body.appendChild(b);runBoot()}
+function runBoot(){
+let lines=["ctOS KERNEL 1.0 // TRIPOLI NODE","CHECKING MEMORY ............ OK",
+"LOADING PROFILER MODULE .... OK","LOADING VEHICLE REGISTRY ... OK",
+"CONNECTING TO CITY GRID .... OK","","OPERATOR LOGIN: operator",
+"PASSWORD: ••••••••","AUTHENTICATING ............. OK","","WELCOME BACK, OPERATOR."];
+let i=0,log=$("bootLog");clearInterval(bootTimer);
+bootTimer=setInterval(()=>{
+if(i<lines.length){log.innerHTML+=esc(lines[i])+"<br>";
+$("bootBar").style.width=((i+1)/lines.length*100)+"%";blip(520+i*60,.05,.015);i++}
+else{clearInterval(bootTimer);setTimeout(endBoot,600)}},380);
+$("boot").onclick=endBoot}
+function endBoot(){clearInterval(bootTimer);let b=$("boot");if(b)b.remove()}
+runBoot();
+function glitch(){document.body.classList.remove("glitching");void document.body.offsetWidth;
+document.body.classList.add("glitching");blip(220,.15,.035)}
+$("mainLogo").onclick=()=>{taps++;blip(600+taps*120,.06,.025);
+if(taps>=5){taps=0;glitch();let m=document.createElement("div");
+m.style.cssText="position:fixed;inset:0;z-index:98;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center";
+m.innerHTML="<div style='font-size:40px'>◉</div><div>YOU ARE BEING WATCHED.</div><div class='small'>tap to return</div>";
+m.onclick=()=>m.remove();document.body.appendChild(m)}};
+function showPage(n){if(n!=1)stopScan();[1,2,3,4].forEach(i=>{
+$("page"+i).classList.toggle("active",n==i);$("tab"+i).classList.toggle("on",n==i)});
+if(n==3){renderSaved();renderSavedCars();renderLog()}
+if(n==4){loadNet();initMap();renderPeopleRadar()}
+if(n==1){renderPlates();renderPatrol()}scrollTo(0,0)}
+function renderLog(){let l=JSON.parse(localStorage.getItem("ctos_log")||"[]");
+$("logList").innerHTML=l.length?l.map(esc).join("<br>"):"No activity yet."}
+function getPlates(){try{return JSON.parse(localStorage.getItem("ctos_plates")||"[]")}catch(e){return[]}}
+function plateHTML(l){return l.length?l.map(p=>`<div class="logItem">${p.img?`<img src="${p.img}">`:""}
+<div><b>${esc(p.plate)}</b><br>${esc(p.body)} // ${esc(p.color)}<br>
+<span class="small">${esc(p.time)}</span></div></div>`).join("")
+:"<span class='small'>No cars saved yet.</span>"}
+function renderPlates(){$("plateHist").innerHTML=plateHTML(getPlates());renderSavedCars()}
+function renderSavedCars(){let el=$("savedCars");if(el)el.innerHTML=plateHTML(getPlates())}
+function clearPlates(){localStorage.removeItem("ctos_plates");renderPlates()}
+function getPatrol(){try{return JSON.parse(localStorage.getItem("ctos_patrol")||"[]")}catch(e){return[]}}
+function renderPatrol(){let l=getPatrol();
+$("patrolList").innerHTML=l.length?l.map(p=>`<div class="logItem">${p.img?`<img src="${p.img}">`:""}
+<div>${esc(p.what)}<br><span class="small">${esc(p.time)}</span></div></div>`).join("")
+:"<span class='small'>Patrol log empty.</span>"}
+function clearPatrol(){localStorage.removeItem("ctos_patrol");renderPatrol()}
+function patrolSnap(what){let c=document.createElement("canvas");c.width=240;c.height=320;
+c.getContext("2d").drawImage(vid,0,0,240,320);
+let l=getPatrol();l.unshift({what,time:new Date().toLocaleString(),img:c.toDataURL("image/jpeg",.6)});
+try{localStorage.setItem("ctos_patrol",JSON.stringify(l.slice(0,20)))}catch(e){}
+renderPatrol();blip(1568,.08,.025)}
+function togglePatrol(){patrol=!patrol;
+$("patrolBtn").textContent="PATROL LOG: "+(patrol?"ON":"OFF");prevPeople=0;prevCars=0}
+function toggleObjIntel(){objIntel=!objIntel;
+$("objBtn").textContent="OBJECT INTEL: "+(objIntel?"ON":"OFF");
+st.textContent=objIntel?"OBJECT INTEL ARMED: TAP AN OBJECT":"HUMANS ONLY MODE"}
+function toggleFaceCard(){faceCard=!faceCard;
+$("faceCardBtn").textContent="FACE CARD: "+(faceCard?"ON":"OFF");
+st.textContent=faceCard?"FACE CARD ARMED":"FACE CARD OFF";blip(faceCard?990:520,.08,.025)}
+renderPlates();renderPatrol();
+function stopScan(){scanning=false;frozen=false;$("freezeBtn").textContent="HOLD FRAME";
+if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null;
+faces=[];smooth=[];objs=[];extra=[];lock=0;prev=null;lightColor="";vehicleType="";
+ov.getContext("2d").clearRect(0,0,ov.width,ov.height);
+$("lockPct").textContent="0%";$("side").style.display="none";$("sweep").style.display="none";
+$("hudTL").textContent="";$("hudBR").textContent="";$("extraHud").textContent="";
+st.textContent="CAMERA OFF";$("scanBtn").textContent="ENGAGE PROFILER"}
+function toggleScan(){scanning?stopScan():startCam()}
+function toggleFreeze(){if(!scanning)return;frozen=!frozen;
+frozen?vid.pause():vid.play();
+$("freezeBtn").textContent=frozen?"RESUME FEED":"HOLD FRAME";blip(frozen?660:990,.08,.025)}
+function toggleBlur(){blur=!blur;$("blurBtn").textContent="BLUR: "+(blur?"ON":"OFF");
+blip(blur?520:880,.08,.025)}
+function toggleAutoCar(){autoCar=!autoCar;
+$("autoCarBtn").textContent="AUTO VEHICLE: "+(autoCar?"ON":"OFF")}
+setInterval(()=>{if(!scanning)return;
+$("hudTL").textContent=`ctOS v1.0 // NODE ${hex(2)}\nLAT ${(34.43+Math.random()*.02).toFixed(6)} LON ${(35.83+Math.random()*.02).toFixed(6)}`;
+$("hudBR").textContent=new Date().toISOString().slice(11,19)},200);
+setInterval(()=>{if(!scanning)return;let now=Date.now();
+if(smooth.length&&lock<100&&now-lastBeep>520-lock*3){lastBeep=now;blip(740+lock*4,.06,.018)}
+if(lock>=100&&!wasLocked){wasLocked=true;blip(1046,.09,.03);blip(1568,.14,.03,.09);
+if(navigator.vibrate)navigator.vibrate([40,40,80])}
+if(lock<50)wasLocked=false;
+let d=null;if(alarm=="person"&&smooth.length)d=smooth[sel].dist;
+if(alarm=="car"){let c=objs.find(o=>["car","truck","bus"].includes(o.class));
+if(c)d=1.8/(c.bbox[2]/vid.videoWidth)}
+if(d!=null&&d<=6&&now-lastAlarm>Math.max(120,d*220)){lastAlarm=now;blip(d<1.5?1568:1046,.06,.03)}},60);
+async function startCam(){try{audio();$("scanBtn").textContent="LOADING...";
+const m="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+if(!faceapi.nets.tinyFaceDetector.params){st.textContent="LOADING MODELS...";
+await faceapi.nets.tinyFaceDetector.loadFromUri(m);
+await faceapi.nets.ageGenderNet.loadFromUri(m);
+await faceapi.nets.faceExpressionNet.loadFromUri(m)}
+if(!objModel)objModel=await cocoSsd.load({base:"lite_mobilenet_v2"});
+if(stream)stream.getTracks().forEach(t=>t.stop());
+stream=await navigator.mediaDevices.getUserMedia(
+{video:{facingMode:facing,width:{ideal:1280}},audio:false});
+vid.srcObject=stream;await vid.play();
+scanning=true;lock=0;sel=0;smooth=[];alarm="person";prevPeople=0;prevCars=0;
+$("scanBtn").textContent="DISENGAGE";st.textContent="SCANNING...";
+$("sweep").style.display="block";detectLoop();objLoop();requestAnimationFrame(draw);
+}catch(e){st.textContent="ERROR: "+e.message;$("scanBtn").textContent="ENGAGE PROFILER"}}
+function flipCam(){facing=facing=="environment"?"user":"environment";if(scanning)startCam()}
+function estHeight(){let p=objs.filter(o=>o.class=="person")
+.sort((a,b)=>b.bbox[3]-a.bbox[3])[0];
+if(!p||!smooth.length)return null;
+let h=2*smooth[sel].dist*Math.tan(0.52)*(p.bbox[3]/vid.videoHeight);
+return Math.max(1.1,Math.min(2.15,h))}
+function saveStranger(manual){
+if(blur){st.textContent="BLUR ON: NOT SAVING";return}
+if(!faceCard&&!manual)return;
+if(!manual&&Date.now()-lastStranger<20000)return;
+if(!faces.length){st.textContent="NO FACE IN FRAME";return}
+lastStranger=Date.now();
+let b=faces[sel]||faces[0],s=Math.max(b.width,b.height)*1.7;
+let c=document.createElement("canvas");c.width=300;c.height=300;
+c.getContext("2d").drawImage(vid,b.x+b.width/2-s/2,b.y+b.height/2-s/2,s,s,0,0,300,300);
+let ex=extra[sel],h=estHeight(),l=getSaved();
+let num=l.filter(p=>p.name.startsWith("STRANGER")).length+1;
+let e={name:"STRANGER #"+String(num).padStart(3,"0"),handle:"",occupation:"unknown",email:"",
+notes:"Auto-captured "+new Date().toLocaleString()+
+(h?" // height ~"+h.toFixed(2)+"m":"")+(ex?" // age ~"+ex.age+" "+ex.emo:""),
+tag:"SUSPECT",threat:"",img:c.toDataURL("image/jpeg",.85),
+subjectId:"SUBJECT #"+String(l.length+1).padStart(4,"0")};
+l.unshift(e);try{localStorage.setItem("ctos_saved",JSON.stringify(l))}catch(err){}
+snap=e.img;blip(1568,.12,.03);if(navigator.vibrate)navigator.vibrate(60);
+st.textContent="SAVED: "+e.name;
+let mm=$("mini");mm.style.display="block";
+mm.innerHTML=`<img src="${e.img}"><b>${e.name}</b><br>${e.subjectId}<br>
+${h?"HEIGHT ~"+h.toFixed(2)+"m<br>":""}${ex?"AGE ~"+ex.age+" "+ex.emo+"<br>":""}
+<span class="small">AUTO-SAVED TO DOSSIERS</span>
+<button onclick="showPage(2)">OPEN PROFILE</button>
+<button class="ghost" onclick="mini.style.display='none'">CLOSE</button>`;
+logActivity("AUTO-SAVED "+e.name)}
+function carColor(img){let c=document.createElement("canvas");c.width=40;c.height=40;
+let x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,40,40);
+let p=x.getImageData(0,0,40,40).data,r=0,g=0,b=0,n=0;
+for(let i=0;i<p.length;i+=16){r+=p[i];g+=p[i+1];b+=p[i+2];n++}r/=n;g/=n;b/=n;
+let mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+if(mx<45)return"BLACK";if(mn>185)return"WHITE";
+if(mx-mn<28)return mx>130?"SILVER/GREY":"DARK GREY";
+if(r==mx&&g>110)return"YELLOW/ORANGE";if(r==mx)return"RED";
+if(g==mx)return"GREEN";return"BLUE"}
+function bodyStyle(type,cls,box){let t=(type||"").toLowerCase(),ratio=box[2]/box[3];
+if(cls=="motorcycle")return"MOTORCYCLE";
+if(cls=="bus"||/bus|coach/.test(t))return"BULK TRANSPORT / BUS";
+if(cls=="truck"||/truck|trailer|pickup/.test(t))return /pickup/.test(t)?"PICKUP TRUCK":"TRUCK";
+if(/sports|racer|convertible|roadster|coupe/.test(t))return"SPORTS / COUPE";
+if(/jeep|suv|land/.test(t))return"SUV / OFF-ROAD";
+if(/minivan|minibus|van|ambulance|police/.test(t))return"VAN / MPV";
+if(/limousine|sedan|cab|taxi|station wagon/.test(t))return"SEDAN";
+if(ratio>2.1)return"SEDAN / SPORTS PROFILE";
+if(ratio<1.25)return"SUV / HATCHBACK PROFILE";return"SEDAN / HATCHBACK"}
+function manualCar(){let car=objs.filter(o=>["car","truck","bus","motorcycle"].includes(o.class))
+.sort((a,b)=>b.bbox[2]*b.bbox[3]-a.bbox[2]*a.bbox[3])[0];
+if(car)scanVehicle(car,true);else st.textContent="NO VEHICLE IN FRAME"}
+async function scanVehicle(car,manual){
+if(carBusy)return;carBusy=true;alarm="car";lastCarScan=Date.now();
+let[x,y,w,h]=car.bbox,dist=(1.8/(w/vid.videoWidth)).toFixed(1);
+let c=document.createElement("canvas");c.width=w;c.height=h;
+c.getContext("2d").drawImage(vid,x,y,w,h,0,0,w,h);let src=c.toDataURL("image/jpeg",.9);
+let pw=w*.62,ph=h*.42,px=x+w*.19,py=y+h*.52;
+let pc=document.createElement("canvas");pc.width=600;pc.height=600;
+let pxc=pc.getContext("2d");pxc.filter="grayscale(1) contrast(1.25)";
+pxc.drawImage(vid,px,py,pw,ph,0,0,600,600);let plateSrc=pc.toDataURL("image/jpeg",.92);
+let style=bodyStyle(vehicleType,car.class,car.bbox),p=$("plate");p.style.display="block";
+p.innerHTML=`<div class="small">VEHICLE ${manual?"MANUAL":"AUTO"} CAPTURE</div>
+<img class="plateZoom" src="${plateSrc}">
+<div id="plateInfo" style="line-height:1.7;margin-top:4px">
+CLASS: ${car.class.toUpperCase()} ${Math.round(car.score*100)}%<br>BODY: ${style}<br>
+DISTANCE: ~${dist}m<br>TYPE: ${esc(vehicleType||"classifying...")}<br>
+COLOR: reading...<br>PLATE: reading...</div>
+<button class="ghost" onclick="plate.style.display='none';alarm='person'">CLOSE</button>`;
+blip(1318,.1,.03);if(navigator.vibrate)navigator.vibrate(50);
+let im=new Image();
+im.onload=async()=>{let col=carColor(im),txt="not readable";
+try{let res=await Tesseract.recognize(plateSrc,"eng");
+let t=res.data.text.replace(/[^A-Z0-9]/gi," ").trim();
+if(t.length>=3)txt=t.toUpperCase()}catch(err){}
+let info=$("plateInfo");
+if(info)info.innerHTML=`CLASS: ${car.class.toUpperCase()} ${Math.round(car.score*100)}%<br>
+BODY: ${bodyStyle(vehicleType,car.class,car.bbox)}<br>DISTANCE: ~${dist}m<br>
+TYPE: ${esc(vehicleType||"unknown")}<br>COLOR: ${col}<br>PLATE: <b>${esc(txt)}</b>`;
+let l=getPlates();l.unshift({plate:txt,body:bodyStyle(vehicleType,car.class,car.bbox),
+color:col,time:new Date().toLocaleString(),img:plateSrc});
+try{localStorage.setItem("ctos_plates",JSON.stringify(l.slice(0,30)))}catch(e){}
+renderPlates();logActivity("VEHICLE "+style+" "+col+" "+txt);carBusy=false};
+im.onerror=()=>{carBusy=false};im.src=src}
+const objValue={car:"$8k-60k",truck:"$15k-80k",bus:"$40k+",motorcycle:"$2k-25k",
+bicycle:"$100-2k",laptop:"$400-2k","cell phone":"$150-1.2k",tv:"$200-1.5k",
+chair:"$30-300",couch:"$300-2k",bed:"$300-2k",dog:"companion",cat:"companion",
+backpack:"$20-150",handbag:"$30-500",suitcase:"$40-300",bottle:"$1-30",
+cup:"$2-20",book:"$5-60",clock:"$10-200",keyboard:"$20-200",mouse:"$10-100",
+umbrella:"$5-40",bench:"public property","traffic light":"city infrastructure"};
+function objectIntel(o){let[x,y,w,h]=o.bbox,dist=(0.5/(w/vid.videoWidth)).toFixed(1);
+let c=document.createElement("canvas");c.width=w;c.height=h;
+c.getContext("2d").drawImage(vid,x,y,w,h,0,0,w,h);
+let p=$("plate");p.style.display="block";
+p.innerHTML=`<div class="small">OBJECT INTEL</div><img src="${c.toDataURL("image/jpeg",.85)}">
+<div style="line-height:1.7;margin-top:4px">OBJECT: <b>${o.class.toUpperCase()}</b><br>
+CONFIDENCE: ${Math.round(o.score*100)}%<br>DISTANCE: ~${dist}m<br>
+EST. VALUE: ${objValue[o.class]||"unknown"}</div>
+<button class="ghost" onclick="plate.style.display='none'">CLOSE</button>`;
+blip(1318,.1,.03);logActivity("OBJECT "+o.class.toUpperCase())}
+ov.onclick=e=>{const r=ov.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+const sx=ov.width/vid.videoWidth,sy=ov.height/vid.videoHeight;
+let hit=o=>mx>o.bbox[0]*sx&&mx<(o.bbox[0]+o.bbox[2])*sx&&
+my>o.bbox[1]*sy&&my<(o.bbox[1]+o.bbox[3])*sy;
+if(objIntel){
+let o=objs.filter(hit).sort((a,b)=>a.bbox[2]*a.bbox[3]-b.bbox[2]*b.bbox[3])[0];
+if(!o&&objs.length)o=objs.slice().sort((a,b)=>
+Math.hypot(mx-(a.bbox[0]+a.bbox[2]/2)*sx,my-(a.bbox[1]+a.bbox[3]/2)*sy)-
+Math.hypot(mx-(b.bbox[0]+b.bbox[2]/2)*sx,my-(b.bbox[1]+b.bbox[3]/2)*sy))[0];
+if(o&&["car","truck","bus","motorcycle"].includes(o.class)){scanVehicle(o,true);return}
+if(o){objectIntel(o);return}st.textContent="NO OBJECT DETECTED YET";return}
+alarm="person";let tapped=false;
+smooth.forEach((f,i)=>{if(mx>f.x&&mx<f.x+f.w&&my>f.y&&my<f.y+f.h){sel=i;tapped=true}});
+let body=objs.find(o=>o.class=="person"&&hit(o));
+if(tapped||body){if(faceCard)saveStranger(true);else st.textContent="FACE CARD OFF";return}
+lock=0;wasLocked=false};
+async function scanQR(){if(!scanning){alert("Engage profiler first");return}
+if(!("BarcodeDetector" in window)){alert("Not supported in this browser");return}
+$("qrBtn").textContent="SCANNING CODE...";let det=new BarcodeDetector(),tries=0;
+let iv=setInterval(async()=>{tries++;try{let codes=await det.detect(vid);
+if(codes.length){clearInterval(iv);$("qrBtn").textContent="SCAN QR / BARCODE";
+showCode(codes[0].rawValue)}}catch(e){}
+if(tries>40){clearInterval(iv);$("qrBtn").textContent="SCAN QR / BARCODE";
+alert("No code found")}},250)}
+function showCode(val){let isLink=/^https?:\/\//i.test(val),flags=[];
+if(isLink){try{let u=new URL(val);
+if(u.protocol!="https:")flags.push("not https");
+if(["bit.ly","tinyurl.com","t.co"].includes(u.hostname))flags.push("shortener");
+if(/\.(zip|exe|apk)$/i.test(u.pathname))flags.push("file download");
+if(/(login|verify|secure|free|prize)/i.test(u.hostname))flags.push("suspicious domain");
+}catch(e){flags=["invalid link"]}}
+let p=$("plate");p.style.display="block";
+p.innerHTML=`<div class="small">CODE DECODED</div>
+<div style="word-break:break-all;margin:6px 0">${esc(val)}</div>
+${isLink?(flags.length?`<div style="color:#f44">WARNING: ${flags.join(", ")}</div>`
+:`<div style="color:#4f4">No red flags.</div>`):`<div class="small">Not a link.</div>`}
+${isLink?`<button onclick="window.open('${esc(val)}','_blank')">OPEN ANYWAY</button>`:""}
+<button class="ghost" onclick="plate.style.display='none'">CLOSE</button>`;
+blip(flags.length?220:1318,.15,.03);logActivity("SCANNED CODE")}
+async function detectLoop(){if(!scanning)return;try{
+const d=await faceapi.detectAllFaces(vid,
+new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.3}))
+.withFaceExpressions().withAgeAndGender();
+let s=d.sort((a,b)=>b.detection.box.width-a.detection.box.width);
+faces=s.map(x=>x.detection.box);
+extra=s.map(x=>{let e=Object.entries(x.expressions).sort((a,b)=>b[1]-a[1])[0];
+return{age:Math.round(x.age),emo:e[0].toUpperCase(),pct:Math.round(e[1]*100)}});
+}catch(e){}if(scanning)setTimeout(detectLoop,120)}
+const work=document.createElement("canvas");
+function colors(box){work.width=80;work.height=80;
+let c=work.getContext("2d",{willReadFrequently:true});
+c.drawImage(vid,box[0],box[1],box[2],box[3],0,0,80,80);
+let p=c.getImageData(0,0,80,80).data,r=0,g=0,y=0;
+for(let i=0;i<p.length;i+=16){if(p[i]>150&&p[i+1]<90&&p[i+2]<90)r++;
+if(p[i+1]>130&&p[i]<110&&p[i+2]<110)g++;
+if(p[i]>170&&p[i+1]>130&&p[i+2]<90)y++}return{r,g,y}}
+const vWords=["limousine","pickup","minivan","ambulance","sports car","racer","jeep",
+"cab","taxi","minibus","school bus","trailer truck","convertible","station wagon",
+"suv","sedan","hatchback","coupe"];
+async function objLoop(){if(!scanning)return;try{
+let raw=(await objModel.detect(vid)).filter(o=>{
+let weird=["banana","apple","orange","broccoli","carrot","hot dog","pizza","donut","cake","sandwich"];
+if(weird.includes(o.class)){
+if(o.bbox[2]*o.bbox[3]>vid.videoWidth*vid.videoHeight*.08)return false;
+return o.score>.72}return o.score>.5});
+window._objHist=window._objHist||{};
+raw.forEach(o=>{window._objHist[o.class]=(window._objHist[o.class]||0)+1});
+Object.keys(window._objHist).forEach(k=>{
+if(!raw.find(o=>o.class==k))window._objHist[k]=Math.max(0,window._objHist[k]-1)});
+objs=raw.filter(o=>o.class=="person"||["car","truck","bus"].includes(o.class)||
+window._objHist[o.class]>=2);
+let tl=objs.find(o=>o.class=="traffic light");
+if(tl){let c=colors(tl.bbox),b=Math.max(c.r,c.g,c.y);
+lightColor=b<3?"":b==c.r?"RED":b==c.g?"GREEN":"YELLOW"}else lightColor="";
+let car=objs.filter(o=>["car","truck","bus","motorcycle"].includes(o.class))
+.sort((a,b)=>b.bbox[2]*b.bbox[3]-a.bbox[2]*a.bbox[3])[0];
+if(!car)vehicleType="";
+else if(!typeBusy){typeBusy=true;try{
+if(!typeModel)typeModel=await mobilenet.load({version:2,alpha:.5});
+let[x,y,w,h]=car.bbox;work.width=224;work.height=224;
+work.getContext("2d").drawImage(vid,x,y,w,h,0,0,224,224);
+let preds=await typeModel.classify(work,5);
+let hit=preds.find(p=>vWords.some(v=>p.className.toLowerCase().includes(v)))||preds[0];
+vehicleType=hit.className.split(",")[0].toUpperCase()+" "+Math.round(hit.probability*100)+"%";
+}catch(e){}typeBusy=false}
+if(objIntel&&autoCar&&car&&!carBusy&&Date.now()-lastCarScan>7000){
+let key=car.class+Math.round(car.bbox[0]/80)+"-"+Math.round(car.bbox[1]/80);
+if(car.bbox[2]>vid.videoWidth*.22&&key!=lastCarKey){lastCarKey=key;scanVehicle(car,false)}}
+}catch(e){}if(scanning)setTimeout(objLoop,600)}
+setInterval(()=>{let bc=$("blurC"),ctx=bc.getContext("2d");
+bc.width=ov.width;bc.height=ov.height;
+ctx.clearRect(0,0,bc.width,bc.height);if(!blur||!scanning)return;
+let sx=vid.videoWidth/ov.width,sy=vid.videoHeight/ov.height;
+smooth.forEach(f=>{
+let bx=f.x-f.w*.14,by=f.y-f.h*.20,bw=f.w*1.28,bh=f.h*1.42;
+let t=document.createElement("canvas");t.width=9;t.height=10;
+t.getContext("2d").drawImage(vid,bx*sx,by*sy,bw*sx,bh*sy,0,0,9,10);
+ctx.imageSmoothingEnabled=false;ctx.drawImage(t,bx,by,bw,bh);
+ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.strokeRect(bx,by,bw,bh);
+ctx.fillStyle="#fff";ctx.font="11px monospace";
+ctx.fillText("IDENTITY OBSCURED",bx,by-5)})},90);
+setInterval(()=>{if(scanning&&smooth.length){
+let f=smooth[sel],now=performance.now();lastDist=f.dist;
+if(prev&&now>prevT){let dt=(now-prevT)/1000,m=f.dist*1.15/ov.width;
+let dx=(f.x+f.w/2-prev.x)*m,dy=(f.y+f.h/2-prev.y)*m,dz=f.dist-prev.d;
+let ms=Math.sqrt(dx*dx+dy*dy+dz*dz)/dt;if(ms<8)kmh=kmh*.75+ms*2.7}
+prev={x:f.x+f.w/2,y:f.y+f.h/2,d:f.dist};prevT=now;
+$("speedHud").textContent=`DIST ${f.dist.toFixed(1)}m // SPEED ${kmh.toFixed(1)} km/h`}
+else prev=null;
+let people=objs.filter(o=>o.class=="person").length,crowdN=Math.max(people,smooth.length);
+let level=crowdN==0?"EMPTY":crowdN==1?"SINGLE":crowdN<=3?"SMALL GROUP":
+crowdN<=6?"CROWD":"DENSE CROWD";
+$("crowdInfo").innerHTML=kv("HUMANS IN FRAME",crowdN)+kv("DENSITY",level);
+$("crowdFill").style.width=Math.min(100,crowdN*14)+"%";
+let carN=objs.filter(o=>["car","truck","bus"].includes(o.class)).length;
+if(patrol&&scanning){
+if(crowdN>prevPeople)patrolSnap("HUMAN ENTERED FRAME ("+crowdN+" total)");
+if(objIntel&&carN>prevCars)patrolSnap("VEHICLE ENTERED FRAME ("+carN+" total)")}
+prevPeople=crowdN;prevCars=carN;
+let ex=extra[sel],parts=[];
+if(scanning&&crowdN)parts.push(crowdN+" HUMAN(S)");
+if(scanning&&smooth.length)parts.push(blur?
+"AGE UNKNOWN // EMOTION UNKNOWN // GENDER UNKNOWN":
+ex?`AGE ~${ex.age} ${ex.emo} ${ex.pct}%`:"");
+if(objIntel&&scanning&&lightColor)parts.push("LIGHT: "+lightColor);
+if(objIntel&&scanning&&vehicleType)parts.push("TYPE: "+vehicleType);
+$("extraHud").textContent=parts.join("  ");
+let side=$("side");if(!scanning){side.style.display="none";return}
+let lines=[];
+if(smooth.length){lines.push("<b>HUMAN</b>",`DIST ${smooth[sel].dist.toFixed(1)}m`,
+`SPEED ${kmh.toFixed(1)} km/h`,`LOCK ${lock}%`);
+if(blur)lines.push("AGE: UNKNOWN","EMOTION: UNKNOWN","GENDER: UNKNOWN","HEIGHT: UNKNOWN");
+else{if(ex)lines.push(`AGE ~${ex.age}`,ex.emo);
+let hh=estHeight();if(hh)lines.push("HEIGHT ~"+hh.toFixed(2)+"m")}}
+if(crowdN>1)lines.push("CROWD: "+crowdN);
+if(objIntel){
+objs.filter(o=>o.class!="person").slice(0,4)
+.forEach(o=>lines.push(`<b>${o.class.toUpperCase()}</b> ${Math.round(o.score*100)}%`));
+if(lightColor)lines.push("LIGHT: "+lightColor);
+if(vehicleType){let car=objs.find(o=>["car","truck","bus","motorcycle"].includes(o.class));
+lines.push("TYPE: "+vehicleType);
+if(car)lines.push("BODY: "+bodyStyle(vehicleType,car.class,car.bbox))}}
+if(!lines.length){side.style.display="none";return}
+side.style.display="block";
+side.innerHTML=lines.join("<br>")+(smooth.length?
+`<button onclick="takeSnap();showPage(2)">OPEN PROFILE</button>`:"")},300);
+function corners(c,x,y,w,h){[[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]
+.forEach(p=>{c.beginPath();c.moveTo(p[0]+13*p[2],p[1]);c.lineTo(p[0],p[1]);
+c.lineTo(p[0],p[1]+13*p[3]);c.stroke()})}
+function draw(){if(!scanning)return;
+const r=vid.getBoundingClientRect();ov.width=r.width;ov.height=r.height;
+const c=ov.getContext("2d"),sx=ov.width/vid.videoWidth,sy=ov.height/vid.videoHeight;
+objs.filter(o=>o.class=="person").forEach(o=>{
+let[x,y,w,h]=o.bbox;x*=sx;y*=sy;w*=sx;h*=sy;
+c.strokeStyle="rgba(255,255,255,.85)";c.lineWidth=2;corners(c,x,y,w,h);
+c.fillStyle="#fff";c.font="11px monospace";let hh=estHeight();
+c.fillText("HUMAN"+(hh&&!blur?" // ~"+hh.toFixed(2)+"m":""),x,y-5)});
+if(objIntel)objs.filter(o=>o.class!="person").forEach(o=>{
+let[x,y,w,h]=o.bbox;x*=sx;y*=sy;w*=sx;h*=sy;
+c.strokeStyle=o.class=="traffic light"?"#ff0":"#0ff";c.lineWidth=1.5;
+corners(c,x,y,w,h);c.fillStyle=c.strokeStyle;c.font="11px monospace";
+let label=o.class.toUpperCase()+" "+Math.round(o.score*100)+"%";
+if(["car","truck","bus","motorcycle"].includes(o.class))
+label+=" // "+bodyStyle(vehicleType,o.class,o.bbox);
+c.fillText(label+(o.class=="traffic light"&&lightColor?" "+lightColor:""),x,y-5)});
+smooth=faces.map((b,i)=>{const w=b.width*sx*1.25,h=b.height*sy*1.35;
+let t={x:b.x*sx+(b.width*sx-w)/2,y:b.y*sy+(b.height*sy-h)/2,w,h,
+dist:.13/(b.width/vid.videoWidth)};
+let s=smooth[i]||t,k=.22;
+return{x:s.x+(t.x-s.x)*k,y:s.y+(t.y-s.y)*k,w:s.w+(t.w-s.w)*k,
+h:s.h+(t.h-s.h)*k,dist:s.dist+(t.dist-s.dist)*k}});
+if(sel>=smooth.length)sel=0;
+smooth.forEach((f,i)=>{
+c.strokeStyle=i==sel?"#fff":"rgba(255,255,255,.5)";c.lineWidth=i==sel?2:1.5;
+corners(c,f.x,f.y,f.w,f.h);c.fillStyle="#fff";c.font="11px monospace";
+c.fillText(blur?"UNKNOWN "+f.dist.toFixed(1)+"m":
+(i==sel?"TARGET ":"SUBJECT "+(i+1)+" ")+f.dist.toFixed(1)+"m",f.x,f.y-5)});
+lock=smooth.length?Math.min(100,lock+1):Math.max(0,lock-1);
+st.textContent=smooth.length?(lock>=100?"TARGET LOCKED":"LOCKING..."):"SEARCHING...";
+$("lockPct").textContent=lock+"%";
+if(lock>=100)saveStranger(false);
+requestAnimationFrame(draw)}
+function takeSnap(){let c=document.createElement("canvas");
+c.width=vid.videoWidth;c.height=vid.videoHeight;let x=c.getContext("2d");
+if(blur){let t=document.createElement("canvas");t.width=24;t.height=32;
+t.getContext("2d").drawImage(vid,0,0,24,32);x.imageSmoothingEnabled=false;
+x.drawImage(t,0,0,c.width,c.height)}
+else x.drawImage(vid,0,0);snap=c.toDataURL("image/jpeg",.8)}
+function getSaved(){try{return JSON.parse(localStorage.getItem("ctos_saved")||"[]")}catch(e){return[]}}
+function openPicker(){let l=getSaved(),p=$("picker");p.style.display="block";
+p.innerHTML=`<p><b>WHO IS THIS?</b></p><div class="grid">${l.map((x,i)=>
+`<div class="person" onclick="tagPerson(${i})">${x.img?`<img src="${x.img}">`:"?"}${esc(x.name)}</div>`).join("")}</div>
+${l.length?"":"<p class='small'>No saved people.</p>"}
+<button class="ghost" onclick="picker.style.display='none'">CANCEL</button>`}
+function tagPerson(i){let p=getSaved()[i],ex=extra[sel];$("picker").style.display="none";
+let m=$("mini");m.style.display="block";
+m.innerHTML=`${p.img?`<img src="${p.img}">`:""}<b>${esc(p.name).toUpperCase()}</b><br>
+${esc(p.subjectId||"")}<br>${esc(p.occupation||"occupation unknown")}<br>
+${p.handle?"@"+esc(p.handle)+"<br>":""}
+${ex&&!blur?"AGE ~"+ex.age+" "+ex.emo+"<br>":""}
+<span class="small">SAVED DOSSIER</span>`;
+$("u").value=p.handle||"";$("realName").value=p.name;$("occ").value=p.occupation||"";
+$("email").value=p.email||"";$("notes").value=p.notes||"";
+$("tag").value=p.tag||"";$("threatLevel").value=p.threat||"";
+blip(1318,.1,.03);logActivity("IDENTIFIED "+p.name)}
+function saveDossier(){let name=$("realName").value.trim()||$("u").value.trim();
+if(!name){alert("Type name or handle first");return}
+let l=getSaved(),idx=l.findIndex(p=>p.name.toLowerCase()==name.toLowerCase());
+let e={name,handle:$("u").value.trim(),occupation:$("occ").value.trim(),
+email:$("email").value.trim(),notes:$("notes").value.trim(),tag:$("tag").value,
+threat:$("threatLevel").value,img:snap||(idx>=0?l[idx].img:""),
+subjectId:idx>=0?l[idx].subjectId:"SUBJECT #"+String(l.length+1).padStart(4,"0")};
+idx>=0?l[idx]=e:l.unshift(e);
+try{localStorage.setItem("ctos_saved",JSON.stringify(l));blip(1318,.12,.03);
+logActivity("SAVED "+name);alert("SAVED // "+name+" "+e.subjectId)}
+catch(err){alert("Storage full")}}
+function deleteSaved(i){let l=getSaved();l.splice(i,1);
+localStorage.setItem("ctos_saved",JSON.stringify(l));renderSaved()}
+function openSaved(i){let p=getSaved()[i];
+$("u").value=p.handle;$("realName").value=p.name;$("occ").value=p.occupation;
+$("email").value=p.email;$("notes").value=p.notes||"";
+$("tag").value=p.tag||"";$("threatLevel").value=p.threat||"";
+snap=p.img;showPage(2);run()}
+function renderSaved(){let q=($("savedSearch").value||"").toLowerCase();
+let l=getSaved().map((p,i)=>({...p,_i:i}))
+.filter(p=>!q||(p.name+" "+p.handle+" "+p.occupation).toLowerCase().includes(q));
+$("savedList").innerHTML=l.length?l.map(p=>`<div class="dossier">
+${p.img?`<img src="${p.img}">`:""}
+${kv("ID",esc(p.subjectId||"-"))}${kv("NAME",esc(p.name))}
+${kv("OCCUPATION",esc(p.occupation||"-"))}
+${p.tag?kv("TAG",esc(p.tag)):""}${p.threat?kv("THREAT",esc(p.threat)):""}
+${p.notes?`<p class="small">${esc(p.notes)}</p>`:""}
+<div class="half"><button onclick="openSaved(${p._i})">OPEN</button>
+<button class="ghost" onclick="deleteSaved(${p._i})">DELETE</button></div>
+</div>`).join(""):"<p class='small'>None found.</p>"}
+  async function get(u){let r=await Promise.race([fetch(u),
+new Promise((_,j)=>setTimeout(()=>j(0),2500))]);
+if(!r.ok)throw 0;return r.json()}
+async function loadNet(){let c=navigator.connection||{},ip="?",batt="?";
+try{ip=(await get("https://api.ipify.org?format=json")).ip}catch(e){}
+try{let b=await navigator.getBattery();
+batt=Math.round(b.level*100)+"%"+(b.charging?" charging":"")}catch(e){}
+$("netInfo").innerHTML=kv("STATUS",navigator.onLine?"ONLINE":"OFFLINE")+
+kv("TYPE",(c.effectiveType||"?").toUpperCase())+
+kv("PUBLIC IP",esc(ip))+kv("BATTERY",batt)}
+async function speedTest(){$("speedResult").textContent="testing...";
+try{let t=performance.now(),
+r=await fetch("https://speed.cloudflare.com/__down?bytes=5000000",{cache:"no-store"});
+await r.arrayBuffer();
+$("speedResult").textContent=(40/((performance.now()-t)/1000)).toFixed(1)+" Mbps";
+blip(1318,.12,.03)}catch(e){$("speedResult").textContent="failed"}}
+const nodes=[["CAM-01 // TALL SQUARE",34.4367,35.8497],["CAM-02 // OLD SOUKS",34.4335,35.8435],
+["CAM-03 // CORNICHE",34.4495,35.8285],["CAM-04 // AZMI STREET",34.4405,35.8555],
+["CAM-05 // ABOU SAMRA",34.4265,35.8485],["CAM-06 // PORT",34.4525,35.8375],
+["CAM-07 // QOBBEH",34.4435,35.8615],["CAM-08 // EL MINA",34.4485,35.8145],
+["CAM-09 // DAM W FARZ",34.4385,35.8385],["CAM-10 // BAHSSAS",34.4215,35.8335]];
+function initMap(){if(mapObj){setTimeout(()=>mapObj.invalidateSize(),100);return}
+mapObj=L.map("tripoliMap").setView([34.4367,35.8497],13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+{attribution:"© OpenStreetMap"}).addTo(mapObj);
+nodes.forEach(n=>{let m=L.circleMarker([n[1],n[2]],
+{radius:9,color:"#000",weight:2,fillColor:"#fff",fillOpacity:1,className:"pulseNode"})
+.addTo(mapObj);m.bindPopup("<b>"+n[0]+"</b>");
+m.on("click",()=>{$("mapInfo").textContent="HACKING "+n[0]+"...";
+blip(740,.08,.03);blip(990,.08,.03,.1);blip(1318,.12,.03,.2);
+setTimeout(()=>{$("mapInfo").innerHTML="<b>"+n[0]+"</b> // ACCESS GRANTED<br>"+
+"HUMANS: "+Math.floor(Math.random()*40+3)+" // VEHICLES: "+
+Math.floor(Math.random()*25+2)+"<br>STATUS: "+
+["NORMAL","BUSY","QUIET","TRAFFIC"][Math.floor(Math.random()*4)];
+logActivity("HACKED "+n[0])},700)})});
+L.polyline(nodes.map(n=>[n[1],n[2]]),
+{color:"#fff",weight:1,opacity:.45,dashArray:"4 6"}).addTo(mapObj);
+[["OLD CITY",34.434,35.844,700],["EL MINA",34.448,35.815,900],
+["QOBBEH",34.443,35.862,800],["ABOU SAMRA",34.426,35.848,750]].forEach(z=>{
+L.circle([z[1],z[2]],{radius:z[3],color:"#fff",weight:1,opacity:.5,
+fillColor:"#fff",fillOpacity:.06}).addTo(mapObj)
+.bindPopup("<b>"+z[0]+"</b> DISTRICT")});
+let movers=[];
+for(let i=0;i<14;i++){let la=34.42+Math.random()*.035,lo=35.81+Math.random()*.055;
+let m=L.circleMarker([la,lo],{radius:3,color:"#fff",fillColor:"#888",fillOpacity:.9})
+.addTo(mapObj);
+movers.push({m,la,lo,da:(Math.random()-.5)*.0006,do:(Math.random()-.5)*.0006})}
+setInterval(()=>{if(!$("page4").classList.contains("active"))return;
+movers.forEach(v=>{v.la+=v.da;v.lo+=v.do;
+if(v.la<34.415||v.la>34.46)v.da*=-1;
+if(v.lo<35.805||v.lo>35.87)v.do*=-1;v.m.setLatLng([v.la,v.lo])})},400);
+let feeds=["Traffic building on Azmi Street","Pedestrian density rising, Tall Square",
+"Vehicle flagged near the Port","Crowd forming, Old Souks","Corniche clear",
+"Unregistered device ping, Qobbeh","Bus delayed, Dam w Farz"];
+setInterval(()=>{if(!$("page4").classList.contains("active"))return;
+$("mapTicker").textContent="ctOS CITY FEED // "+
+feeds[Math.floor(Math.random()*feeds.length)]+" // "+
+new Date().toLocaleTimeString()},3500);
+setTimeout(()=>mapObj.invalidateSize(),150)}
+function locateMe(){if(!navigator.geolocation)return;
+navigator.geolocation.getCurrentPosition(p=>{
+let la=p.coords.latitude,lo=p.coords.longitude;
+L.circleMarker([la,lo],{radius:8,color:"#fff",fillColor:"#000",fillOpacity:1})
+.addTo(mapObj).bindPopup("OPERATOR").openPopup();
+mapObj.setView([la,lo],15);
+$("mapInfo").textContent="OPERATOR // "+la.toFixed(5)+", "+lo.toFixed(5)},
+()=>{$("mapInfo").textContent="Location denied."})}
+function renderPeopleRadar(){
+let dots='<div class="rdot" style="left:50%;top:50%;background:#fff"></div>',info=[];
+smooth.forEach((f,i)=>{let x=50+(f.x/ov.width-.5)*70,y=50-Math.min(42,f.dist*6);
+dots+=`<div class="pdot" style="left:${x}%;top:${y}%"></div>`;
+info.push("HUMAN "+(i+1)+" ~"+f.dist.toFixed(1)+"m")});
+objs.filter(o=>["car","truck","bus"].includes(o.class)).forEach(o=>{
+let x=50+((o.bbox[0]+o.bbox[2]/2)/vid.videoWidth-.5)*80;
+let d=1.8/(o.bbox[2]/vid.videoWidth),y=50-Math.min(44,d*4);
+dots+=`<div class="cdot" style="left:${x}%;top:${y}%"></div>`;
+info.push(o.class.toUpperCase()+" ~"+d.toFixed(1)+"m")});
+$("peopleRadar").innerHTML=dots;
+$("peopleInfo").textContent=info.length?info.join(" // "):"No targets in last scan."}
+async function scanBT(pairing){
+if(!navigator.bluetooth){$("btList").innerHTML="<p class='small'>Chrome Android needed.</p>";return}
+if(pairing){try{let d=await navigator.bluetooth.requestDevice({acceptAllDevices:true});
+btSeen[d.id]={name:d.name||"(unnamed)",rssi:-55};renderBT()}
+catch(e){$("btList").innerHTML="<p class='small'>Cancelled.</p>"}return}
+if(!navigator.bluetooth.requestLEScan){
+$("btList").innerHTML="<p class='small'>Silent blocked. Use pairing.</p>";return}
+btSeen={};$("btList").innerHTML="<p class='small'>Scanning 15s...</p>";
+try{let s=await navigator.bluetooth.requestLEScan({acceptAllAdvertisements:true});
+navigator.bluetooth.addEventListener("advertisementreceived",e=>{
+btSeen[e.device.id]={name:e.device.name||"(unnamed)",rssi:e.rssi};renderBT()});
+setTimeout(()=>s.stop(),15000)}
+catch(e){$("btList").innerHTML="<p class='small'>Blocked: "+esc(e.message)+"</p>"}}
+function renderBT(){let l=Object.values(btSeen).sort((a,b)=>b.rssi-a.rssi);
+$("btList").innerHTML=l.map(d=>kv(esc(d.name),d.rssi+" dBm")).join("");
+$("radar").innerHTML=l.map((d,i)=>{let a=i*2.4,
+dist=Math.min(46,Math.max(6,(-d.rssi-35)*.8));
+return`<div class="rdot" style="left:${50+Math.cos(a)*dist}%;top:${50+Math.sin(a)*dist}%"></div>`})
+.join("")+`<div class="rdot" style="left:50%;top:50%;background:#fff"></div>`}
+let brOn=false,brScore=0,brLevel=0,brTime=35,brSeq=[],brPos=0,brWatch=false,brTick=null,brTimers=[];
+const grid=$("grid");
+for(let i=0;i<9;i++){let d=document.createElement("div");
+d.className="node";d.textContent="◇";d.onclick=()=>tapNode(i);grid.appendChild(d)}
+$("brBest").textContent=localStorage.getItem("ctos_breach_best")||0;
+function breachUI(){$("traceFill").style.width=(brTime/35*100)+"%";
+$("traceFill").style.background=brTime<=10?"#f44":"#fff";
+$("seqDots").innerHTML=brSeq.map((n,i)=>i<brPos?"●":i==brPos&&!brWatch?"◉":"○").join("")}
+function clearGrid(){[...grid.children].forEach(d=>d.className="node")}
+function flashNode(i,ms,bad){let d=grid.children[i],old=d.textContent;
+d.className="node "+(bad?"bad":"lit");d.textContent=bad?"✕":"◆";
+blip(520+i*70,.09,.03);
+setTimeout(()=>{d.className="node";d.textContent=old},ms||320)}
+function startBreach(){if(brOn){endBreach("BREACH ABORTED");return}
+brOn=true;brScore=0;brLevel=0;brTime=35;brSeq=[];
+$("brScore").textContent=0;$("brTime").textContent=35;
+$("breachBtn").textContent="ABORT BREACH";glitch();clearInterval(brTick);
+brTick=setInterval(()=>{if(!brOn)return;brTime--;
+$("brTime").textContent=brTime;breachUI();
+if(brTime<=10)blip(1200,.05,.02);
+if(brTime<=0)endBreach("TRACE COMPLETE.")},1000);nextRound()}
+function endBreach(msg){brOn=false;clearInterval(brTick);
+brTimers.forEach(clearTimeout);clearGrid();
+let best=Math.max(brScore,+(localStorage.getItem("ctos_breach_best")||0));
+localStorage.setItem("ctos_breach_best",best);$("brBest").textContent=best;
+$("seqDots").innerHTML="";$("traceFill").style.width="0";
+$("brStatus").textContent=msg+" // SCORE "+brScore;
+$("breachBtn").textContent="INITIATE BREACH";logActivity("BREACH "+brScore)}
+function nextRound(){if(!brOn)return;brLevel++;brPos=0;clearGrid();
+$("brCombo").textContent="LEVEL "+brLevel;brSeq.push(Math.floor(Math.random()*9));
+if(brLevel==1)brSeq.push(Math.floor(Math.random()*9),Math.floor(Math.random()*9));
+$("brStatus").textContent="INCOMING SEQUENCE... MEMORISE";brWatch=true;breachUI();
+let shapes=["◇","⬡","△","▣","◈"];
+[...grid.children].forEach(d=>d.textContent=shapes[Math.min(brLevel-1,4)]);
+if(brLevel>=3){let decoy=Math.floor(Math.random()*9);
+brTimers.push(setTimeout(()=>flashNode(decoy,200,true),
+600+Math.random()*brSeq.length*300))}
+brSeq.forEach((n,i)=>{brTimers.push(setTimeout(()=>flashNode(n,300),
+600+i*Math.max(170,480-brLevel*45)))});
+brTimers.push(setTimeout(()=>{brWatch=false;breachUI();
+$("brStatus").textContent="REPEAT THE SEQUENCE ("+brSeq.length+" NODES)"},
+600+brSeq.length*Math.max(170,480-brLevel*45)))}
+function tapNode(i){if(!brOn||brWatch)return;
+if(i==brSeq[brPos]){flashNode(i,220);brPos++;brScore+=10*brLevel;
+$("brScore").textContent=brScore;breachUI();
+if(brPos>=brSeq.length){brTime=Math.min(60,brTime+4);
+$("brTime").textContent=brTime;breachUI();
+$("brStatus").textContent="NODE CLUSTER BREACHED. +4s";
+blip(1046,.1,.03);blip(1568,.16,.03,.1);
+brTimers.push(setTimeout(nextRound,700))}}
+else{flashNode(i,350,true);brScore=Math.max(0,brScore-25);
+$("brScore").textContent=brScore;
+brTime=Math.max(0,brTime-8);$("brTime").textContent=brTime;breachUI();
+$("brStatus").textContent="FIREWALL TRIGGERED. -8s. REPLAYING...";blip(160,.25,.04);
+brPos=0;brWatch=true;breachUI();
+brSeq.forEach((n,j)=>{brTimers.push(setTimeout(()=>flashNode(n,300),700+j*380))});
+brTimers.push(setTimeout(()=>{brWatch=false;breachUI();
+$("brStatus").textContent="REPEAT THE SEQUENCE"},700+brSeq.length*380))}}
+let secret="",codeTryN=0;
+function newCode(){secret=String(Math.floor(1000+Math.random()*9000));codeTryN=0;
+$("codeTries").textContent=0;$("codeLog").innerHTML="";$("codeGuess").value="";
+$("codeStatus").textContent="New code generated. 4 digits."}
+function guessCode(){let g=$("codeGuess").value.trim();
+if(!/^\d{4}$/.test(g)){$("codeStatus").textContent="Enter exactly 4 digits.";return}
+codeTryN++;$("codeTries").textContent=codeTryN;
+let exact=0,present=0,s=secret.split(""),t=g.split("");
+for(let i=0;i<4;i++)if(t[i]==s[i]){exact++;s[i]=t[i]=null}
+for(let i=0;i<4;i++){if(t[i]==null)continue;
+let j=s.indexOf(t[i]);if(j>=0){present++;s[j]=null}}
+let marks=g.split("").map((d,i)=>
+d==secret[i]?`<span style="background:#fff;color:#000;padding:1px 5px">${d}</span>`:
+secret.includes(d)?`<span style="border:1px solid #fff;padding:0 4px">${d}</span>`:
+`<span style="opacity:.35;padding:0 4px">${d}</span>`).join(" ");
+let heat=exact==4?"CRACKED":exact>=2?"BURNING":
+exact==1||present>=2?"HOT":present==1?"WARM":"COLD";
+$("codeLog").innerHTML=`${marks} &nbsp;${exact} exact, ${present} misplaced // ${heat}<br><br>`
++$("codeLog").innerHTML;
+$("codeGuess").value="";$("codeGuess").focus();
+if(exact==4){$("codeStatus").textContent="ACCESS GRANTED IN "+codeTryN+" ATTEMPTS.";
+blip(1046,.1,.03);blip(1568,.18,.03,.1);glitch();logActivity("CODE CRACKED "+codeTryN)}
+else{$("codeStatus").textContent=heat+"... white=right place, box=wrong place, faded=not in code";
+blip(400+exact*200,.08,.03)}}
+$("codeGuess").addEventListener("keydown",e=>{if(e.key=="Enter")guessCode()});
+newCode();
+function analyzeHandle(n){let out="";
+(n.match(/\d{2,4}/g)||[]).forEach(x=>{let v=+x;
+if(v>=1950&&v<=2015)out+=kv("NUMBER IN HANDLE",
+x+" = possible birth year, age ~"+(new Date().getFullYear()-v));
+else if(v>=50&&v<=99)out+=kv("NUMBER IN HANDLE",x+" = possible birth year 19"+x);
+else if(v<=25)out+=kv("NUMBER IN HANDLE",
+x+" = possible birth year 20"+String(v).padStart(2,"0"))});
+if(/[._-]/.test(n))out+=kv("HANDLE STYLE","separated, likely real name based");
+if(n.length<=5)out+=kv("HANDLE RARITY","short handle, early adopter");
+if(/official|real|the|its|im|mr|ms|dr/i.test(n))
+out+=kv("HANDLE STYLE","claims identity: official/real/title");
+if(/(lb|lebanon|tripoli|beirut|961)/i.test(n))
+out+=kv("HANDLE CLUE","Lebanon reference in handle");
+if(/(gamer|plays|ttv|yt|fps|pro|king|queen|boss|dark|shadow|wolf|dragon)/i.test(n))
+out+=kv("HANDLE CLUE","gaming style handle");
+let vars=[...new Set([n,n.replaceAll("_",""),n.replaceAll("_","."),
+n.replaceAll(".","_"),n+"_",n+".lb",n+"961","the"+n,n+"official"])];
+out+=kv("VARIATIONS",vars.map(esc).join(" · "));
+return out?sec("HANDLE ANALYSIS",out):""}
+async function deepHandle(n){let pts=0,reasons=[];
+let jobs=[
+async()=>{try{let b=await get(
+"https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor="+n+".bsky.social");
+pts+=8;reasons.push("+8 Bluesky");
+return kv("BLUESKY",esc(b.displayName||n))+kv("BLUESKY FOLLOWERS",b.followersCount)+
+kv("BLUESKY POSTS",b.postsCount)}catch(e){return""}},
+async()=>{try{let m=await get("https://mastodon.social/api/v1/accounts/lookup?acct="+n);
+pts+=8;reasons.push("+8 Mastodon");
+return kv("MASTODON",esc(m.display_name||n))+
+kv("MASTODON FOLLOWERS",m.followers_count)+kv("MASTODON POSTS",m.statuses_count)}
+catch(e){return""}},
+async()=>{try{let u=(await get(
+"https://codeforces.com/api/user.info?handles="+n)).result[0];
+pts+=6;reasons.push("+6 Codeforces");
+return kv("CODEFORCES RANK",esc(u.rank||"unrated"))+
+kv("CODEFORCES RATING",u.rating||"-")+
+(u.country?kv("CODEFORCES COUNTRY",esc(u.country)):"")}catch(e){return""}},
+async()=>{try{let l=await get("https://lichess.org/api/user/"+n);
+pts+=6;reasons.push("+6 Lichess");
+let best=Math.max(l.perfs?.blitz?.rating||0,l.perfs?.rapid?.rating||0);
+return kv("LICHESS RATING",best||"-")+kv("LICHESS GAMES",l.count?.all||0)}
+catch(e){return""}},
+async()=>{try{let orgs=await get("https://api.github.com/users/"+n+"/orgs");
+if(!orgs.length)return"";pts+=8;reasons.push("+8 GitHub orgs");
+return kv("GITHUB ORGS",orgs.map(o=>esc(o.login)).join(", "))}catch(e){return""}},
+async()=>{try{let ev=await get(
+"https://api.github.com/users/"+n+"/events/public?per_page=30");
+if(!ev.length)return"";pts+=6;reasons.push("+6 Activity visible");
+let avg=Math.round(ev.map(e=>new Date(e.created_at).getHours())
+.reduce((a,b)=>a+b,0)/ev.length);
+return kv("LAST ACTIVE",ev[0].created_at.slice(0,10))+
+kv("TYPICAL ACTIVE HOUR (UTC)",avg+":00")}catch(e){return""}},
+async()=>{try{let d=(await get("https://www.reddit.com/user/"+n+"/about.json")).data;
+pts+=8;reasons.push("+8 Reddit");
+return kv("REDDIT KARMA",d.link_karma+d.comment_karma)+
+kv("REDDIT SINCE",new Date(d.created_utc*1000).getFullYear())}catch(e){return""}},
+async()=>{try{let s=await get("https://api.chess.com/pub/player/"+n+"/stats");
+let best=Math.max(s.chess_rapid?.best?.rating||0,s.chess_blitz?.best?.rating||0);
+if(!best)return"";pts+=6;reasons.push("+6 Chess");
+return kv("CHESS PEAK",best)}catch(e){return""}},
+async()=>{try{let repos=await get(
+"https://api.github.com/users/"+n+"/repos?per_page=100&sort=updated");
+if(!repos.length)return"";pts+=8;reasons.push("+8 Public projects");
+let langs={};repos.forEach(r=>{if(r.language)langs[r.language]=(langs[r.language]||0)+1});
+let top=Object.entries(langs).sort((a,b)=>b[1]-a[1]).slice(0,3)
+.map(x=>x[0]).join(", ");
+return kv("TOP LANGUAGES",esc(top||"-"))+
+kv("TOTAL STARS",repos.reduce((a,r)=>a+r.stargazers_count,0))+
+kv("LATEST PROJECT",esc(repos[0].name))}catch(e){return""}},
+async()=>{try{let k=await get(
+"https://keybase.io/_/api/1.0/user/lookup.json?username="+n);
+let proofs=k.them?.[0]?.proofs_summary?.all||[];if(!proofs.length)return"";
+pts+=10;reasons.push("+10 Keybase links accounts");
+return kv("KEYBASE LINKED",proofs.map(p=>esc(p.proof_type)).join(", "))}
+catch(e){return""}}];
+let parts=await Promise.all(jobs.map(j=>j())),out=parts.filter(Boolean).join("");
+return{html:out?sec("DEEP HANDLE INTEL",out):"",pts,reasons}}
+async function deepName(name,occ){
+let out="",pts=0,reasons=[],first=name.split(" ")[0];
+if(first){
+try{let[ag,ge,na]=await Promise.all([
+get("https://api.agify.io?name="+first),
+get("https://api.genderize.io?name="+first),
+get("https://api.nationalize.io?name="+first)]);
+if(ag.age){out+=kv("LIKELY AGE",ag.age+" ±5");pts+=5;reasons.push("+5 Age from name")}
+if(ge.gender)out+=kv("LIKELY GENDER",ge.gender+" "+Math.round(ge.probability*100)+"%");
+if(na.country?.length)out+=kv("NAME ORIGIN",
+na.country.slice(0,3).map(c=>c.country_id+" "+Math.round(c.probability*100)+"%").join(", "));
+}catch(e){}
+try{let s=await get("https://www.wikidata.org/w/api.php?action=wbsearchentities&search="+
+encodeURIComponent(name)+"&language=en&format=json&origin=*");
+if(s.search?.length){let id=s.search[0].id;
+let e=await get("https://www.wikidata.org/wiki/Special:EntityData/"+id+".json");
+let cl=e.entities[id].claims||{};
+let grab=async(code,label)=>{
+let ids=(cl[code]||[]).map(c=>c.mainsnak.datavalue?.value?.id).filter(Boolean);
+if(!ids.length)return"";
+let lab=await get("https://www.wikidata.org/w/api.php?action=wbgetentities&ids="+
+ids.join("|")+"&props=labels&languages=en&format=json&origin=*");
+return kv(label,ids.map(i=>esc(lab.entities[i]?.labels?.en?.value||i)).join(", "))};
+out+=await grab("P106","OCCUPATION (RECORDS)");
+out+=await grab("P108","EMPLOYER");
+out+=await grab("P69","EDUCATED AT");
+out+=await grab("P19","BIRTHPLACE");
+out+=await grab("P27","CITIZENSHIP");
+if(cl.P569)out+=kv("DATE OF BIRTH",
+esc(cl.P569[0].mainsnak.datavalue.value.time.slice(1,11)));
+pts+=15;reasons.push("+15 Public records");
+}}catch(e){}
+try{let gh=await get("https://api.github.com/search/users?q="+
+encodeURIComponent(name)+"&per_page=3");
+if(gh.items?.length)out+=kv("GITHUB NAME MATCHES",
+gh.items.map(u=>`<a target="_blank" href="${u.html_url}">${esc(u.login)}</a>`).join(", "));
+}catch(e){}}
+if(occ){let o=occ.toLowerCase();
+let field=/doctor|nurse|medic|pharmac/.test(o)?"MEDICAL":
+/teach|professor|student|school|univers/.test(o)?"EDUCATION":
+/engineer|developer|program|software|tech/.test(o)?"TECHNOLOGY":
+/lawyer|judge|legal/.test(o)?"LEGAL":
+/soldier|army|police|officer/.test(o)?"SECURITY / MILITARY":
+/driver|taxi|delivery/.test(o)?"TRANSPORT":
+/shop|store|sales|merchant|business/.test(o)?"COMMERCE":"GENERAL";
+out+=kv("OCCUPATION FIELD",field);
+out+=kv("LIKELY SCHEDULE",field=="MEDICAL"?"shifts, possibly nights":
+field=="EDUCATION"?"weekday mornings":
+field=="TRANSPORT"?"on the road, variable":
+field=="SECURITY / MILITARY"?"rotating shifts":"standard working hours");
+pts+=5;reasons.push("+5 Occupation profiled")}
+return{html:out?sec("SPECIFICATIONS",out):"",pts,reasons}}
+async function deepInfo(){let name=$("realName").value.trim(),
+mail=$("email").value.trim(),out="";
+let dn=await deepName(name,$("occ").value.trim());out+=dn.html;
+if(mail){let domain=mail.split("@")[1];
+try{let dns=await get("https://dns.google/resolve?name="+domain+"&type=MX");
+out+=sec("EMAIL",kv("DOMAIN",esc(domain))+
+kv("MAIL SERVER",dns.Answer?"exists":"none, suspicious")+
+kv("DISPOSABLE",["tempmail.com","10minutemail.com","guerrillamail.com",
+"mailinator.com","yopmail.com"].includes(domain)?"YES":"no"))}catch(e){}}
+if(!out)out=sec("DEEP INFO","Type a name, occupation or email first.");
+let card=$("card");card.style.display="block";card.innerHTML+=out;
+logActivity("DEEP INFO "+(name||mail))}
+async function run(){showPage(2);blip(880,.08,.025);
+const n=$("u").value.trim().replace("@",""),name=$("realName").value.trim(),
+mail=$("email").value.trim(),card=$("card");
+card.style.display="block";card.innerHTML=sec("STATUS","QUERYING PUBLIC SOURCES...");
+let html="",score=0,hides=[],reasons=[];
+html+=sec("TARGET",kv("HANDLE",esc(n||"-"))+kv("NAME",esc(name||"-"))+
+kv("OCCUPATION",esc($("occ").value||"-"))+kv("TAG",esc($("tag").value||"-"))+
+kv("THREAT",esc($("threatLevel").value||"-"))+
+kv("DISTANCE",lastDist?lastDist.toFixed(1)+"m":"-")+
+kv("SPEED",kmh.toFixed(1)+" km/h"));
+if(snap)html+=`<img class="snap" src="${snap}">`;
+if(n){
+html+=sec("QR",`<div style="text-align:center"><img width="140" src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent("ctOS // "+n+" // "+name)}"></div>`);
+let plats=[["INSTAGRAM","instagram"],["GITHUB","github"],["TELEGRAM","telegram"],
+["GITLAB","gitlab"],["X","twitter"],["YOUTUBE","youtube"],["REDDIT","reddit"],["TIKTOK","tiktok"]];
+html+=sec("AVATAR REVERSE CHECK",`<div class="row">`+
+plats.map(p=>`<div style="text-align:center"><img src="https://unavatar.io/${p[1]}/${n}" onerror="this.outerHTML='<div class=small>NO IMG</div>'"><div class="small">${p[0]}</div></div>`).join("")+
+`</div><p class="small">Same face on several = accounts linked.</p>`);
+try{let g=await get("https://api.github.com/users/"+encodeURIComponent(n));
+score+=25;reasons.push("+25 GitHub public");
+let yrs=((Date.now()-new Date(g.created_at))/31557600000).toFixed(1);
+if(g.location)reasons.push("+ location published: "+g.location);
+if(g.company)reasons.push("+ workplace published: "+g.company);
+if(!g.location)hides.push("location");
+if(!g.company)hides.push("workplace");if(!g.bio)hides.push("bio");
+html+=sec("GITHUB",`<div class="row"><img src="${g.avatar_url}">
+<div><b>${esc(g.name||g.login)}</b><br>
+<span class="small">${esc(g.bio||"")}</span></div></div>`+
+kv("ACCOUNT AGE",yrs+" years")+kv("COMPANY",esc(g.company||"-"))+
+kv("LOCATION",esc(g.location||"-"))+kv("REPOS",g.public_repos)+
+kv("FOLLOWERS",g.followers)+
+kv("LINK",`<a target="_blank" href="${g.html_url}">OPEN</a>`));
+}catch(e){html+=sec("GITHUB","No public account.");hides.push("GitHub")}
+const checks=[
+["GitLab",`https://gitlab.com/api/v4/users?username=${n}`,d=>d.length,`https://gitlab.com/${n}`],
+["Dev.to",`https://dev.to/api/users/by_username?url=${n}`,d=>!!d.id,`https://dev.to/${n}`],
+["Chess.com",`https://api.chess.com/pub/player/${n}`,d=>!!d.username,`https://www.chess.com/member/${n}`],
+["Lichess",`https://lichess.org/api/user/${n}`,d=>!!d.id,`https://lichess.org/@/${n}`],
+["Hacker News",`https://hacker-news.firebaseio.com/v0/user/${n}.json`,d=>!!d,`https://news.ycombinator.com/user?id=${n}`],
+["Keybase",`https://keybase.io/_/api/1.0/user/lookup.json?username=${n}`,d=>d.status.code==0&&d.them,`https://keybase.io/${n}`],
+["Docker",`https://hub.docker.com/v2/users/${n}/`,d=>!!d.id,`https://hub.docker.com/u/${n}`],
+["npm",`https://registry.npmjs.org/-/v1/search?text=maintainer:${n}&size=1`,d=>d.total>0,`https://www.npmjs.com/~${n}`],
+["Bluesky",`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${n}.bsky.social`,d=>!!d.handle,`https://bsky.app/profile/${n}.bsky.social`],
+["Mastodon",`https://mastodon.social/api/v1/accounts/lookup?acct=${n}`,d=>!!d.id,`https://mastodon.social/@${n}`],
+["Codeforces",`https://codeforces.com/api/user.info?handles=${n}`,d=>d.status=="OK",`https://codeforces.com/profile/${n}`],
+["Reddit",`https://www.reddit.com/user/${n}/about.json`,d=>!!d.data,`https://www.reddit.com/user/${n}`]];
+let found=(await Promise.all(checks.map(async c=>{
+try{let d=await get(c[1]);return c[2](d)?c:null}catch(e){return null}}))).filter(Boolean);
+score+=Math.min(36,found.length*6);
+if(found.length)reasons.push("+"+Math.min(36,found.length*6)+
+" Same handle on "+found.length+" platforms");
+if(!found.length)hides.push("most platforms");
+html+=sec("DEEP SEARCH // "+found.length+" FOUND",
+(found.length?found.map(f=>`<a class="chip" target="_blank" href="${f[3]}">✓ ${f[0]}</a>`).join("")
+:"<span class='small'>No matches.</span>")+
+`<p class="small">MANUAL: <a target="_blank" href="https://www.instagram.com/${n}/">Instagram</a> · <a target="_blank" href="https://www.tiktok.com/@${n}">TikTok</a> · <a target="_blank" href="https://x.com/${n}">X</a> · <a target="_blank" href="https://www.youtube.com/@${n}">YouTube</a></p>`);
+html+=analyzeHandle(n);
+let dh=await deepHandle(n);html+=dh.html;score+=dh.pts;reasons.push(...dh.reasons)}
+let dn=await deepName(name,$("occ").value.trim());
+html+=dn.html;score+=dn.pts;reasons.push(...dn.reasons);
+if(name){try{let w=await get(
+"https://en.wikipedia.org/api/rest_v1/page/summary/"+
+encodeURIComponent(name.replaceAll(" ","_")));
+if(w.extract){html+=sec("PUBLIC RECORDS",
+`<p class="small">${esc(w.extract.slice(0,240))}...</p>`);
+score+=20;reasons.push("+20 Wikipedia")}
+else hides.push("public records")}catch(e){hides.push("public records")}}
+if(mail){score+=10;reasons.push("+10 Email provided");
+html+=sec("EMAIL",kv("DOMAIN",esc(mail.split("@")[1]||"")))}
+html+=sec("COMPLETENESS",kv("HIDES",
+hides.length?esc([...new Set(hides)].join(", ")):"almost nothing"));
+score=Math.min(100,score);
+card.innerHTML=sec("EXPOSURE",
+kv("LEVEL",score<30?"LOW":score<65?"MEDIUM":"HIGH")+kv("SCORE",score+"%")+
+`<div class="meter"><div class="fill" style="width:${score}%"></div></div>`)+
+sec("WHY THIS SCORE",reasons.length?
+reasons.map(r=>kv("▲",esc(r))).join(""):
+"<span class='small'>Nothing public found.</span>")+
+html+`<p class="small" style="text-align:center">END OF FILE // ctOS</p>`;
+blip(1318,.12,.03);logActivity("PROFILE "+(n||name))}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script></body></html>
